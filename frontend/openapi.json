@@ -1602,6 +1602,131 @@
         "title": "ScenarioListItem",
         "type": "object"
       },
+      "SecretHost": {
+        "properties": {
+          "changedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changedat"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/SecretProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "receivedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivedat"
+          }
+        },
+        "required": [
+          "host",
+          "projects"
+        ],
+        "title": "SecretHost",
+        "type": "object"
+      },
+      "SecretProject": {
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "files"
+        ],
+        "title": "SecretProject",
+        "type": "object"
+      },
+      "Secrets": {
+        "properties": {
+          "expiresAt": {
+            "title": "Expiresat",
+            "type": "number"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/SecretHost"
+            },
+            "title": "Hosts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expiresAt",
+          "hosts"
+        ],
+        "title": "Secrets",
+        "type": "object"
+      },
+      "SecretsState": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured"
+        ],
+        "title": "SecretsState",
+        "type": "object"
+      },
       "ServiceRow": {
         "properties": {
           "errPct": {
@@ -1763,6 +1888,37 @@
           "done"
         ],
         "title": "Step",
+        "type": "object"
+      },
+      "UnlockIn": {
+        "properties": {
+          "password": {
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "UnlockIn",
+        "type": "object"
+      },
+      "Unlocked": {
+        "properties": {
+          "expiresAt": {
+            "title": "Expiresat",
+            "type": "number"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "title": "Unlocked",
         "type": "object"
       },
       "Validation": {
@@ -2417,6 +2573,137 @@
           }
         },
         "summary": "Scenario Raw"
+      }
+    },
+    "/api/secrets": {
+      "get": {
+        "description": "Every host's nginx configs, .env files and certbot renewal settings, opened with the token from unlock.",
+        "operationId": "secrets_read_api_secrets_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-secrets-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Secrets-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secrets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secrets Read"
+      }
+    },
+    "/api/secrets/lock": {
+      "post": {
+        "operationId": "secrets_lock_api_secrets_lock_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-secrets-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Secrets-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secrets Lock"
+      }
+    },
+    "/api/secrets/state": {
+      "get": {
+        "operationId": "secrets_state_api_secrets_state_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Secrets State"
+      }
+    },
+    "/api/secrets/unlock": {
+      "post": {
+        "description": "The secrets password opens the hub's private key in memory for 10 minutes. 5 wrong ones in 15 minutes lock it.",
+        "operationId": "secrets_unlock_api_secrets_unlock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unlocked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secrets Unlock"
       }
     }
   }

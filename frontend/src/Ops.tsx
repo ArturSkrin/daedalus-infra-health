@@ -3,6 +3,7 @@ import { addAck, liftAck, loadLive, loadLogs, loadLogStats, loadOps, loadScenari
 import { Ambient } from './components/Ambient'
 import { OpsGraph } from './OpsGraph'
 import { Glass, OpsOverview } from './OpsOverview'
+import { OpsSecrets } from './OpsSecrets'
 import type { Logs, LogStats, Ops as OpsData, OpsIncident, OpsService, View } from './types'
 
 // The admin screen: the fleet for the person who runs it, in the same glass as the overview screen. Everything
@@ -10,7 +11,7 @@ import type { Logs, LogStats, Ops as OpsData, OpsIncident, OpsService, View } fr
 // ?scenario=<id> shows a demo scenario, to look at the screen without agents.
 
 const REFRESH_MS = 20_000
-const TABS = ['overview', 'graph', 'services', 'incidents', 'agents', 'logs'] as const
+const TABS = ['overview', 'graph', 'services', 'incidents', 'agents', 'logs', 'secrets'] as const
 type Tab = (typeof TABS)[number]
 type Tone = 'good' | 'warn' | 'bad' | 'muted'
 type LogSource = { label: string; load: () => Promise<Logs> }
@@ -609,7 +610,7 @@ export default function Ops() {
       if (e.key === '/') {
         e.preventDefault()
         searchRef.current?.focus()
-      } else if (/^[1-6]$/.test(e.key)) {
+      } else if (/^[1-7]$/.test(e.key)) {
         go(TABS[Number(e.key) - 1])
       } else if (tab === 'services' && (down || up)) {
         e.preventDefault()
@@ -636,6 +637,7 @@ export default function Ops() {
     ['4', 'incidents'],
     ['5', 'agents'],
     ['6', 'logs'],
+    ['7', 'secrets'],
     ['/', 'filter'],
     ['esc', trail.length > 1 ? 'back' : 'clear'],
   ]
@@ -718,6 +720,7 @@ export default function Ops() {
             }}
           />
         )}
+        {tab === 'secrets' && <OpsSecrets />}
         {tab === 'logs' && (
           <Glass title={logSource ? `logs · ${logSource.label}` : 'logs'} right="Esc back" className="flex h-full min-h-0 flex-col">
             <select
@@ -745,7 +748,7 @@ export default function Ops() {
           <button
             key={key}
             type="button"
-            onClick={() => (/^[1-6]$/.test(key) ? go(TABS[Number(key) - 1]) : key === 'esc' ? back() : searchRef.current?.focus())}
+            onClick={() => (/^[1-7]$/.test(key) ? go(TABS[Number(key) - 1]) : key === 'esc' ? back() : searchRef.current?.focus())}
             className="flex items-center gap-1.5"
           >
             <kbd className={`rounded-md px-1.5 py-0.5 font-mono ${TABS[Number(key) - 1] === tab ? 'bg-white/25 text-white' : 'bg-white/10 text-white/60'}`}>{key}</kbd>

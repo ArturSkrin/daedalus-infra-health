@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from adapter import config, shim
+from adapter import config, secrets_source, shim
 from adapter.collector import Collector
 
 log = logging.getLogger("daedalus.adapter")
@@ -64,6 +64,14 @@ def graph(tenant: str | None = None) -> dict:
 @app.get("/v2/agent/analytics")
 def analytics(tenant: str | None = None) -> dict:
     return shim.analytics(collector) if _ours(tenant) else {}
+
+
+@app.get("/v2/agent/secrets")
+def secrets(since: str | None = None) -> dict:
+    """This host's nginx configs, .env files and certbot renewal settings, sealed for the hub (adapter/secrets_source.py)."""
+    settings = collector.settings
+    docker_url = settings.docker_url if settings.discover == "docker" else None
+    return secrets_source.answer(docker_url, settings.timeout_s, since)
 
 
 @app.get("/healthz")

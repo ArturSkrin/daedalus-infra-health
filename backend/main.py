@@ -7,15 +7,31 @@ import threading
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend import acks, external, journal, live, logs, notify, ops
+from adapter.sealbox import WrongPassword
+from backend import acks, external, journal, live, logs, notify, ops, vault
 from backend.engine import verdict
 from backend.fleet import FLEET
 from backend.presentation import build_view
 from backend.repository import ScenarioNotFound, list_scenarios, load_scenario
-from backend.schemas import Ack, AckIn, Event, FleetItem, Health, Logs, LogStats, Ops, ScenarioListItem, View
+from backend.schemas import (
+    Ack,
+    AckIn,
+    Event,
+    FleetItem,
+    Health,
+    Logs,
+    LogStats,
+    Ops,
+    ScenarioListItem,
+    Secrets,
+    SecretsState,
+    Unlocked,
+    UnlockIn,
+    View,
+)
 
 log = logging.getLogger("daedalus")
 JOURNAL_POLL_S = int(os.environ.get("JOURNAL_POLL_S", "20"))
@@ -94,6 +110,8 @@ async def lifespan(_: FastAPI):
         threading.Thread(target=external.watch, args=(stop, _refresh_addresses), name="outside-checks", daemon=True).start()
     if os.environ.get("LOKI_URL"):
         threading.Thread(target=_count_logs, args=(stop,), name="log-stats", daemon=True).start()
+    if vault.configured() and live.agents():
+        threading.Thread(target=vault.watch, args=(stop,), name="secrets-pull", daemon=True).start()
     yield
     stop.set()
 
@@ -251,6 +269,41 @@ def service_logs(service: str = "", limit: int = 200, loki_host: str = "", loki_
         return logs.recent(host, name, cluster, limit=max(1, min(limit, 1000)))
     except logs.LogsUnavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
+
+
+@app.get("/api/secrets/state", response_model=SecretsState)
+def secrets_state() -> dict:
+    return {"configured": vault.configured()}
+
+
+@app.post("/api/secrets/unlock", response_model=Unlocked)
+def secrets_unlock(body: UnlockIn, response: Response) -> dict:
+    """The secrets password opens the hub's private key in memory for 10 minutes. 5 wrong ones in 15 minutes lock it."""
+    response.headers["Cache-Control"] = "no-store"
+    if not vault.configured():
+        raise HTTPException(status_code=503, detail="secrets are not set up on this hub (SECRETS_VAULT)")
+    try:
+        token, expires = vault.unlock(body.password)
+    except WrongPassword:
+        raise HTTPException(status_code=401, detail="wrong password") from None
+    except vault.Locked as error:
+        raise HTTPException(status_code=429, detail=str(error)) from None
+    return {"token": token, "expiresAt": expires}
+
+
+@app.get("/api/secrets", response_model=Secrets)
+def secrets_read(response: Response, x_secrets_token: str = Header(default="")) -> dict:
+    """Every host's nginx configs, .env files and certbot renewal settings, opened with the token from unlock."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return vault.read(x_secrets_token)
+    except vault.NoSession:
+        raise HTTPException(status_code=401, detail="locked") from None
+
+
+@app.post("/api/secrets/lock", status_code=204)
+def secrets_lock(x_secrets_token: str = Header(default="")) -> None:
+    vault.lock(x_secrets_token)
 
 
 @app.get("/api/live/journal", response_model=list[Event], response_model_exclude_none=True)

@@ -332,3 +332,36 @@ class FleetItem(BaseModel):
 class Health(BaseModel):
     status: Literal["ok"]
     live: bool
+
+
+class SecretsState(BaseModel):
+    configured: bool        # SECRETS_VAULT is set on the hub
+
+
+class UnlockIn(BaseModel):
+    password: str           # no length rules: a validation error would echo it back
+
+
+class Unlocked(BaseModel):
+    token: str
+    expiresAt: float        # unix seconds
+
+
+class SecretProject(BaseModel):
+    name: str               # compose project, or "host /etc/nginx"
+    path: str               # its folder on the host
+    files: dict[str, str]   # path inside that folder -> text
+    note: str | None = None
+
+
+class SecretHost(BaseModel):
+    host: str
+    receivedAt: float | None = None     # when the hub last got a new box from it
+    changedAt: str | None = None        # when the agent last saw the files change
+    projects: list[SecretProject]
+    error: str | None = None
+
+
+class Secrets(BaseModel):
+    expiresAt: float
+    hosts: list[SecretHost]

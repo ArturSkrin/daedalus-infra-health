@@ -237,6 +237,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Secrets Read
+         * @description Every host's nginx configs, .env files and certbot renewal settings, opened with the token from unlock.
+         */
+        get: operations["secrets_read_api_secrets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/secrets/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Secrets Lock */
+        post: operations["secrets_lock_api_secrets_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/secrets/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Secrets State */
+        get: operations["secrets_state_api_secrets_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/secrets/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Secrets Unlock
+         * @description The secrets password opens the hub's private key in memory for 10 minutes. 5 wrong ones in 15 minutes lock it.
+         */
+        post: operations["secrets_unlock_api_secrets_unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -761,6 +835,44 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** SecretHost */
+        SecretHost: {
+            /** Changedat */
+            changedAt?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Host */
+            host: string;
+            /** Projects */
+            projects: components["schemas"]["SecretProject"][];
+            /** Receivedat */
+            receivedAt?: number | null;
+        };
+        /** SecretProject */
+        SecretProject: {
+            /** Files */
+            files: {
+                [key: string]: string;
+            };
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** Path */
+            path: string;
+        };
+        /** Secrets */
+        Secrets: {
+            /** Expiresat */
+            expiresAt: number;
+            /** Hosts */
+            hosts: components["schemas"]["SecretHost"][];
+        };
+        /** SecretsState */
+        SecretsState: {
+            /** Configured */
+            configured: boolean;
+        };
         /** ServiceRow */
         ServiceRow: {
             /** Errpct */
@@ -818,6 +930,18 @@ export interface components {
             done: boolean;
             /** Text */
             text: string;
+        };
+        /** UnlockIn */
+        UnlockIn: {
+            /** Password */
+            password: string;
+        };
+        /** Unlocked */
+        Unlocked: {
+            /** Expiresat */
+            expiresAt: number;
+            /** Token */
+            token: string;
         };
         /** Validation */
         Validation: {
@@ -1220,6 +1344,119 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secrets_read_api_secrets_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-secrets-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Secrets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secrets_lock_api_secrets_lock_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-secrets-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secrets_state_api_secrets_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretsState"];
+                };
+            };
+        };
+    };
+    secrets_unlock_api_secrets_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unlocked"];
                 };
             };
             /** @description Validation Error */
