@@ -1602,6 +1602,75 @@
         "title": "ScenarioListItem",
         "type": "object"
       },
+      "SecretDeleteIn": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "title": "SecretDeleteIn",
+        "type": "object"
+      },
+      "SecretFile": {
+        "properties": {
+          "goneAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goneat"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "text",
+          "since"
+        ],
+        "title": "SecretFile",
+        "type": "object"
+      },
       "SecretHost": {
         "properties": {
           "changedAt": {
@@ -1630,14 +1699,7 @@
             "title": "Host",
             "type": "string"
           },
-          "projects": {
-            "items": {
-              "$ref": "#/components/schemas/SecretProject"
-            },
-            "title": "Projects",
-            "type": "array"
-          },
-          "receivedAt": {
+          "lastContact": {
             "anyOf": [
               {
                 "type": "number"
@@ -1646,11 +1708,23 @@
                 "type": "null"
               }
             ],
-            "title": "Receivedat"
+            "title": "Lastcontact"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/SecretProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "watched": {
+            "title": "Watched",
+            "type": "boolean"
           }
         },
         "required": [
           "host",
+          "watched",
           "projects"
         ],
         "title": "SecretHost",
@@ -1659,11 +1733,22 @@
       "SecretProject": {
         "properties": {
           "files": {
-            "additionalProperties": {
-              "type": "string"
+            "items": {
+              "$ref": "#/components/schemas/SecretFile"
             },
             "title": "Files",
-            "type": "object"
+            "type": "array"
+          },
+          "goneAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goneat"
           },
           "name": {
             "title": "Name",
@@ -2614,6 +2699,50 @@
           }
         },
         "summary": "Secrets Read"
+      }
+    },
+    "/api/secrets/delete": {
+      "post": {
+        "description": "Forget a host, a project or a file the hub keeps; needs the token from unlock. Nothing goes away by itself.",
+        "operationId": "secrets_delete_api_secrets_delete_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-secrets-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Secrets-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretDeleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secrets Delete"
       }
     },
     "/api/secrets/lock": {

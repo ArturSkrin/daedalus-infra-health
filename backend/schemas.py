@@ -347,19 +347,34 @@ class Unlocked(BaseModel):
     expiresAt: float        # unix seconds
 
 
+class SecretFile(BaseModel):
+    path: str                       # inside the project's folder
+    text: str
+    since: str                      # when the hub first saw this text
+    goneAt: str | None = None       # no longer on the server since then; kept until a person deletes it
+
+
 class SecretProject(BaseModel):
-    name: str               # compose project, or "host /etc/nginx"
-    path: str               # its folder on the host
-    files: dict[str, str]   # path inside that folder -> text
+    name: str                       # compose project, or "host /etc/nginx"
+    path: str                       # its folder on the host
+    files: list[SecretFile]
     note: str | None = None
+    goneAt: str | None = None
 
 
 class SecretHost(BaseModel):
     host: str
-    receivedAt: float | None = None     # when the hub last got a new box from it
-    changedAt: str | None = None        # when the agent last saw the files change
+    watched: bool                   # still in AGENTS; a host taken out keeps what it sent
+    lastContact: float | None = None    # unix seconds of the agent's last answer
+    changedAt: str | None = None        # when the agent last saw its files change
     projects: list[SecretProject]
     error: str | None = None
+
+
+class SecretDeleteIn(BaseModel):
+    host: str
+    project: str | None = None      # its path; none: the whole host
+    file: str | None = None         # none: the whole project
 
 
 class Secrets(BaseModel):

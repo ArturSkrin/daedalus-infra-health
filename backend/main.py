@@ -26,6 +26,7 @@ from backend.schemas import (
     LogStats,
     Ops,
     ScenarioListItem,
+    SecretDeleteIn,
     Secrets,
     SecretsState,
     Unlocked,
@@ -299,6 +300,17 @@ def secrets_read(response: Response, x_secrets_token: str = Header(default="")) 
         return vault.read(x_secrets_token)
     except vault.NoSession:
         raise HTTPException(status_code=401, detail="locked") from None
+
+
+@app.post("/api/secrets/delete", status_code=204)
+def secrets_delete(body: SecretDeleteIn, x_secrets_token: str = Header(default="")) -> None:
+    """Forget a host, a project or a file the hub keeps; needs the token from unlock. Nothing goes away by itself."""
+    try:
+        vault.delete(x_secrets_token, body.host, body.project, body.file)
+    except vault.NoSession:
+        raise HTTPException(status_code=401, detail="locked") from None
+    except vault.NotFound:
+        raise HTTPException(status_code=404, detail="no such entry") from None
 
 
 @app.post("/api/secrets/lock", status_code=204)

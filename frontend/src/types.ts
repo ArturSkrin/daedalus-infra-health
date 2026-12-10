@@ -23,6 +23,7 @@ export type AckIn = Schemas['AckIn']
 export type Secrets = Schemas['Secrets']
 export type SecretHost = Schemas['SecretHost']
 export type SecretProject = Schemas['SecretProject']
+export type SecretFile = Schemas['SecretFile']
 export type Unlocked = Schemas['Unlocked']
 
 export type Level = Indicator['level']

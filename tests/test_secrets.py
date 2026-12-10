@@ -139,20 +139,114 @@ class FakeResponse(io.BytesIO):
         self.close()
 
 
+class FakeAgent:
+    """One agent as the hub sees it: projects to send, or down. A new version on every change, like the real one."""
+
+    def __init__(self, monkeypatch, public: str):
+        self.public, self.projects, self.down, self.version, self.asked = public, None, False, 0, []
+        monkeypatch.setattr(vault.urllib.request, "urlopen", self.urlopen)
+
+    def send(self, files: dict[str, dict[str, str]], at: str):
+        self.projects = [{"name": path.rsplit("/", 1)[-1], "path": path, "files": f, "note": None} for path, f in files.items()]
+        self.version, self.at = self.version + 1, at
+
+    def urlopen(self, request, timeout):
+        self.asked.append(request.full_url)
+        if self.down:
+            raise OSError("no route to host")
+        answer = {"enabled": True, "version": f"v{self.version}", "changedAt": self.at}
+        if not request.full_url.endswith(f"since=v{self.version}"):
+            answer["box"] = sealbox.seal(self.public, json.dumps(self.projects).encode())
+        return FakeResponse(json.dumps(answer).encode())
+
+
+def opened(keys) -> str:
+    return vault.unlock(PASSWORD)[0]
+
+
+def files_of(view: dict, host: str = "web-1") -> dict:
+    out = {}
+    for p in next(h for h in view["hosts"] if h["host"] == host)["projects"]:
+        out[p["path"]] = {"goneAt": p["goneAt"], **{f["path"]: (f["text"], f["goneAt"]) for f in p["files"]}}
+    return out
+
+
 def test_hub_pulls_stores_only_ciphertext_and_asks_with_since(monkeypatch, tmp_path, keys):
-    asked = []
-    box = sealbox.seal(keys[1], json.dumps([{"name": "shop", "path": "/opt/shop", "files": {".env": "KEY=1\n"}, "note": None}]).encode())
-
-    def urlopen(request, timeout):
-        asked.append(request.full_url)
-        return FakeResponse(json.dumps({"enabled": True, "version": "v1", "changedAt": "2026-12-10T18:00:00+00:00", "box": box}).encode())
-
-    monkeypatch.setattr(vault.urllib.request, "urlopen", urlopen)
+    agent = FakeAgent(monkeypatch, keys[1])
+    agent.send({"/opt/shop": {".env": "KEY=1\n"}}, "2026-12-10T18:00:00+00:00")
     assert vault.pull_one("web-1", "http://10.77.0.9:9000")
-    vault.pull_one("web-1", "http://10.77.0.9:9000")
-    assert asked == ["http://10.77.0.9:9000/v2/agent/secrets", "http://10.77.0.9:9000/v2/agent/secrets?since=v1"]
-    stored = (tmp_path / "data" / "secrets" / "web-1.json").read_text()
-    assert "KEY=1" not in stored and box in stored
+    assert not vault.pull_one("web-1", "http://10.77.0.9:9000")
+    assert agent.asked == ["http://10.77.0.9:9000/v2/agent/secrets", "http://10.77.0.9:9000/v2/agent/secrets?since=v1"]
+    stored = " ".join(p.read_text() for p in (tmp_path / "data" / "secrets" / "web-1").iterdir())
+    assert "KEY=1" not in stored
+
+
+def test_nothing_disappears_by_itself_agent_down_hub_restart_files_gone(monkeypatch, keys):
+    monkeypatch.setenv("SECRETS_VAULT", keys[0])
+    agent = FakeAgent(monkeypatch, keys[1])
+    shop = {".env": "KEY=1\n", "nginx/site.conf": "server {}\n"}
+    agent.send({"/opt/shop": shop, "/opt/blog": {".env": "B=1\n"}}, "2026-12-01T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
+
+    agent.down = True                                   # a day and more of silence
+    for _ in range(200):
+        vault.pull_one("web-1", "http://agent")
+    vault.reset()                                       # the hub restarts
+    assert files_of(vault.read(opened(keys)))["/opt/shop"][".env"] == ("KEY=1\n", None)
+
+    agent.down = False                                  # back, with blog gone and one file changed, one removed
+    agent.send({"/opt/shop": {".env": "KEY=2\n"}}, "2026-12-03T09:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
+    seen = files_of(vault.read(opened(keys)))
+    assert seen["/opt/shop"][".env"] == ("KEY=2\n", None)
+    assert seen["/opt/shop"]["nginx/site.conf"] == ("server {}\n", "2026-12-03T09:00:00+00:00")
+    assert seen["/opt/blog"] == {"goneAt": "2026-12-03T09:00:00+00:00", ".env": ("B=1\n", None)}
+
+    monkeypatch.setenv("AGENTS", "")                     # the host taken out of the fleet keeps what it sent
+    host = vault.read(opened(keys))["hosts"][0]
+    assert host["host"] == "web-1" and host["watched"] is False and len(host["projects"]) == 2
+
+
+def test_a_file_that_comes_back_is_no_longer_gone(monkeypatch, keys):
+    monkeypatch.setenv("SECRETS_VAULT", keys[0])
+    agent = FakeAgent(monkeypatch, keys[1])
+    agent.send({"/opt/shop": {".env": "A\n"}}, "2026-12-01T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
+    agent.send({"/opt/shop": {}}, "2026-12-02T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
+    assert files_of(vault.read(opened(keys)))["/opt/shop"][".env"][1] == "2026-12-02T10:00:00+00:00"
+    agent.send({"/opt/shop": {".env": "A\n"}}, "2026-12-03T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
+    assert files_of(vault.read(opened(keys)))["/opt/shop"][".env"] == ("A\n", None)
+
+
+def test_delete_file_project_host_needs_the_password(monkeypatch, keys, caplog):
+    monkeypatch.setenv("SECRETS_VAULT", keys[0])
+    agent = FakeAgent(monkeypatch, keys[1])
+    shop = {".env": "KEY=1\n", "nginx/a.conf": "server {}\n"}
+    agent.send({"/opt/shop": shop, "/opt/blog": {".env": "B=1\n"}}, "2026-12-01T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
+
+    def delete(token, **body):
+        return client.post("/api/secrets/delete", json={"host": "web-1", **body}, headers={"X-Secrets-Token": token})
+
+    assert delete("", project="/opt/shop").status_code == 401
+    assert delete("made-up").status_code == 401
+    token = opened(keys)
+    with caplog.at_level("INFO", logger="daedalus.vault"):
+        assert delete(token, project="/opt/shop", file=".env").status_code == 204
+    assert "KEY=1" not in caplog.text and "file=.env" in caplog.text
+    assert set(files_of(vault.read(token))["/opt/shop"]) == {"goneAt", "nginx/a.conf"}
+
+    assert delete(token, project="/opt/blog").status_code == 204
+    assert set(files_of(vault.read(token))) == {"/opt/shop"}
+    assert delete(token, project="/opt/nope").status_code == 404
+    assert delete(token, project="/opt/shop", file="nope").status_code == 404
+    assert client.post("/api/secrets/delete", json={"host": "../etc"}, headers={"X-Secrets-Token": token}).status_code == 404
+
+    monkeypatch.setenv("AGENTS", "")
+    assert delete(token).status_code == 204
+    assert vault.read(token)["hosts"] == []
 
 
 def test_password_door(monkeypatch, tmp_path, keys):
@@ -160,9 +254,9 @@ def test_password_door(monkeypatch, tmp_path, keys):
     assert client.post("/api/secrets/unlock", json={"password": PASSWORD}).status_code == 503
     monkeypatch.setenv("SECRETS_VAULT", keys[0])
     assert client.get("/api/secrets/state").json() == {"configured": True}
-    (tmp_path / "data" / "secrets").mkdir()
-    box = sealbox.seal(keys[1], json.dumps([{"name": "shop", "path": "/opt/shop", "files": {".env": "KEY=1\n"}, "note": None}]).encode())
-    (tmp_path / "data" / "secrets" / "web-1.json").write_text(json.dumps({"version": "v1", "box": box, "receivedAt": 1.0}))
+    agent = FakeAgent(monkeypatch, keys[1])
+    agent.send({"/opt/shop": {".env": "KEY=1\n"}}, "2026-12-01T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent")
 
     assert client.get("/api/secrets").status_code == 401
     wrong = client.post("/api/secrets/unlock", json={"password": "nope"})
@@ -172,7 +266,7 @@ def test_password_door(monkeypatch, tmp_path, keys):
     token = opened.json()["token"]
     shown = client.get("/api/secrets", headers={"X-Secrets-Token": token})
     assert shown.headers["cache-control"] == "no-store"
-    assert shown.json()["hosts"][0]["projects"][0]["files"] == {".env": "KEY=1\n"}
+    assert shown.json()["hosts"][0]["projects"][0]["files"][0]["text"] == "KEY=1\n"
     assert client.post("/api/secrets/lock", headers={"X-Secrets-Token": token}).status_code == 204
     assert client.get("/api/secrets", headers={"X-Secrets-Token": token}).status_code == 401
 

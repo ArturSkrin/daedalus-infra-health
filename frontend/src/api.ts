@@ -70,4 +70,7 @@ export const unlockSecrets = (password: string) =>
 
 export const loadSecrets = (token: string) => secretsCall<Secrets>('', { headers: { 'X-Secrets-Token': token } })
 
+export const deleteSecret = (token: string, entry: { host: string; project?: string; file?: string }) =>
+  secretsCall<void>('/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Secrets-Token': token }, body: JSON.stringify(entry) })
+
 export const lockSecrets = (token: string) => secretsCall<void>('/lock', { method: 'POST', headers: { 'X-Secrets-Token': token } })

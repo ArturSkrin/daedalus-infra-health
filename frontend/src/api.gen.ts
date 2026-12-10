@@ -257,6 +257,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/secrets/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Secrets Delete
+         * @description Forget a host, a project or a file the hub keeps; needs the token from unlock. Nothing goes away by itself.
+         */
+        post: operations["secrets_delete_api_secrets_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/secrets/lock": {
         parameters: {
             query?: never;
@@ -835,6 +855,26 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** SecretDeleteIn */
+        SecretDeleteIn: {
+            /** File */
+            file?: string | null;
+            /** Host */
+            host: string;
+            /** Project */
+            project?: string | null;
+        };
+        /** SecretFile */
+        SecretFile: {
+            /** Goneat */
+            goneAt?: string | null;
+            /** Path */
+            path: string;
+            /** Since */
+            since: string;
+            /** Text */
+            text: string;
+        };
         /** SecretHost */
         SecretHost: {
             /** Changedat */
@@ -843,17 +883,19 @@ export interface components {
             error?: string | null;
             /** Host */
             host: string;
+            /** Lastcontact */
+            lastContact?: number | null;
             /** Projects */
             projects: components["schemas"]["SecretProject"][];
-            /** Receivedat */
-            receivedAt?: number | null;
+            /** Watched */
+            watched: boolean;
         };
         /** SecretProject */
         SecretProject: {
             /** Files */
-            files: {
-                [key: string]: string;
-            };
+            files: components["schemas"]["SecretFile"][];
+            /** Goneat */
+            goneAt?: string | null;
             /** Name */
             name: string;
             /** Note */
@@ -1376,6 +1418,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Secrets"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secrets_delete_api_secrets_delete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-secrets-token"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

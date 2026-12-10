@@ -720,7 +720,7 @@ export default function Ops() {
             }}
           />
         )}
-        {tab === 'secrets' && <OpsSecrets />}
+        {tab === 'secrets' && <OpsSecrets search={search} />}
         {tab === 'logs' && (
           <Glass title={logSource ? `logs · ${logSource.label}` : 'logs'} right="Esc back" className="flex h-full min-h-0 flex-col">
             <select
