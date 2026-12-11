@@ -99,7 +99,7 @@ def collect(docker_url: str | None, timeout: float, hostfs: str = HOSTFS) -> lis
             found.append({"name": name, "path": directory, "files": read_tree(local), "note": None})
         else:
             found.append({"name": name, "path": directory, "files": {},
-                          "note": "the agent cannot see this folder: add it to daedalus_secrets_roots"})
+                          "note": "the agent cannot see this folder: add it to daedalus_agent_secrets_roots"})
     for directory in HOST_DIRS:
         local = Path(hostfs + directory)
         if local.is_dir():

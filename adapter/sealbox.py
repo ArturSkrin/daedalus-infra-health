@@ -107,7 +107,7 @@ def main(argv: list[str]) -> int:
     print(f"SECRETS_VAULT={vault}")
     print(f"SECRETS_PUBKEY={public}")
     print("\n# ~/ansible-vps/inventory/group_vars/wireguard.yml (public, for every agent):")
-    print(f'daedalus_secrets_pubkey: "{public}"')
+    print(f'daedalus_agent_secrets_pubkey: "{public}"')
     return 0
 
 
