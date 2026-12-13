@@ -113,7 +113,10 @@ def pull_one(host: str, base: str, now: float | None = None) -> bool:
         state = _read_json(folder / "state.json") | {"lastContact": now}
         fresh = bool(answer.get("box")) and answer.get("version") != state.get("version")
         if fresh:
-            _write(folder / f"box-{int(now * 1000):015d}.json",
+            stamp = int(now * 1000)
+            while (folder / f"box-{stamp:015d}.json").exists():
+                stamp += 1          # two boxes in one millisecond: the second must not overwrite the first
+            _write(folder / f"box-{stamp:015d}.json",
                    {"box": answer["box"], "changedAt": answer.get("changedAt") or _iso(now), "receivedAt": now})
             state |= {"version": answer.get("version"), "changedAt": answer.get("changedAt")}
         _write(folder / "state.json", state)

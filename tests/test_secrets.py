@@ -220,6 +220,16 @@ def test_a_file_that_comes_back_is_no_longer_gone(monkeypatch, keys):
     assert files_of(vault.read(opened(keys)))["/opt/shop"][".env"] == ("A\n", None)
 
 
+def test_two_boxes_in_one_millisecond_both_stay(monkeypatch, keys):
+    monkeypatch.setenv("SECRETS_VAULT", keys[0])
+    agent = FakeAgent(monkeypatch, keys[1])
+    agent.send({"/opt/shop": {".env": "A\n"}}, "2026-12-01T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent", now=1000.0)
+    agent.send({"/opt/shop": {}}, "2026-12-02T10:00:00+00:00")
+    vault.pull_one("web-1", "http://agent", now=1000.0)
+    assert files_of(vault.read(opened(keys)))["/opt/shop"][".env"] == ("A\n", "2026-12-02T10:00:00+00:00")
+
+
 def test_delete_file_project_host_needs_the_password(monkeypatch, keys, caplog):
     monkeypatch.setenv("SECRETS_VAULT", keys[0])
     agent = FakeAgent(monkeypatch, keys[1])
