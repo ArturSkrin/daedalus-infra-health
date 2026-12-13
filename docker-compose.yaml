@@ -7,7 +7,7 @@ services:
 
     restart: unless-stopped
     # if it grows anyway, the kernel restarts it instead of starving the host
-    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    mem_limit: ${BACKEND_MEM_LIMIT:-2g}
 
     healthcheck:
       test:
