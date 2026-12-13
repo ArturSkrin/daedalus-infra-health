@@ -16,6 +16,8 @@ services:
       NTFY_URL: ${NTFY_URL:-}
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       NTFY_CLICK: ${NTFY_CLICK:-}
+      # the private key for project files, locked by the secrets password (adapter/sealbox.py). Off when empty.
+      SECRETS_VAULT: ${SECRETS_VAULT:-}
     volumes:
       # the decision journal survives a restart of the backend
       - tracker-data:/data

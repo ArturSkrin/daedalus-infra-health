@@ -15,6 +15,9 @@ services:
       dockerfile: backend/Dockerfile
     command: ["uvicorn", "adapter.main:app", "--host", "0.0.0.0", "--port", "9000"]
     restart: unless-stopped
+    # project files for a move (adapter/secrets_source.py): .env files are often readable by root only, so with
+    # SECRETS_PUBKEY set, set AGENT_USER=0 as well. Every host folder it reads is mounted read-only below.
+    user: "${AGENT_USER:-10001}"
     environment:
       ADAPTER_DISCOVER: docker
       ADAPTER_TENANT: ${AGENT_TENANT:?set AGENT_TENANT to this host's name}
@@ -24,6 +27,8 @@ services:
       # host/disk and host/memory; set HOST_METRICS=0 where another agent on the same host reports them (k3s)
       HOST_METRICS: ${HOST_METRICS:-1}
       HOST_DISK: /host/disk
+      # the hub's public key from `python -m adapter.sealbox keygen`; empty: no project files are collected
+      SECRETS_PUBKEY: ${SECRETS_PUBKEY:-}
     volumes:
       # discovered containers, history and incidents survive a restart of the agent
       - agent-data:/data
@@ -31,6 +36,8 @@ services:
       - /sys/fs/cgroup:/host/cgroup:ro
       # one file on the root filesystem: statvfs on it measures the whole disk, and no other host file is visible
       - /etc/hostname:/host/disk:ro
+      # compose projects under /opt, for their nginx configs and .env files (sealed before they leave the agent)
+      - /opt:/hostfs/opt:ro
     ports:
       - "${AGENT_BIND:-127.0.0.1}:9000:9000"
     depends_on:

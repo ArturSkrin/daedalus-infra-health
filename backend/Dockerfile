@@ -1,8 +1,11 @@
 FROM python:3.12-slim
 
+# MALLOC_ARENA_MAX: the thread pools parse agents' JSON each in its own glibc arena, and the backend grew to
+# 3.5 GB in 29 days on the hub with no Python structure that grows (2026-12-13). Two arenas keep freed memory reusable.
 ENV PYTHONPATH=/app \
     PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 

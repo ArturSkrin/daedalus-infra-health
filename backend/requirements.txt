@@ -2,3 +2,5 @@
 fastapi==0.141.1
 pydantic==2.13.5
 uvicorn[standard]==0.53.0
+# X25519, ChaCha20-Poly1305 and HKDF for the sealed project files (adapter/sealbox.py)
+cryptography==51.0.1
