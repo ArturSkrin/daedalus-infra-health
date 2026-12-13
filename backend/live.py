@@ -120,6 +120,9 @@ def load_live(tenant: str | None = None) -> dict:
         with ThreadPoolExecutor(max_workers=min(8, len(hosts))) as pool:
             raws = dict(zip(hosts, pool.map(_or_none, hosts), strict=True))
         return merge(raws, datetime.now(UTC).astimezone().isoformat(timespec="seconds"))
+    if hosts and tenant not in hosts:
+        # before the cache: every made-up ?tenant= would otherwise stay in it for good
+        raise LiveUnavailable("no agent is configured for this tenant")
     tenant = tenant or os.environ.get("TRIAGE_TENANT") or None
     key = tenant or ""
     with _lock:
