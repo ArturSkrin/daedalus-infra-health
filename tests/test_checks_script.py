@@ -98,11 +98,30 @@ def test_a_disk_that_is_not_growing_has_no_forecast():
 
 # --------------------------------------------------------------- restores ---
 
+STDERR = """pg_restore: while PROCESSING TOC:
+pg_restore: from TOC entry 2; 3079 16385 EXTENSION pg_stat_statements
+pg_restore: error: could not execute query: ERROR:  extension "pg_stat_statements" is not available
+Command was: CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public;
+pg_restore: from TOC entry 3401; 0 16400 TABLE DATA public users neondb_owner
+pg_restore: error: could not execute query: ERROR:  type "vector" does not exist
+pg_restore: warning: errors ignored on restore: 2
+"""
+
+
+def test_restore_errors_name_their_toc_entry():
+    assert checks.restore_errors(STDERR) == [
+        ("EXTENSION pg_stat_statements", 'extension "pg_stat_statements" is not available'),
+        ("TABLE DATA public users neondb_owner", 'type "vector" does not exist')]
+
+
 def test_restore_judgement():
-    assert checks.judge_restore("VCB.dump", 0, 0, 42, 18_000_000, 600) == (True, "VCB.dump restores: 42 tables, 18000000 rows in 10 min")
-    assert not checks.judge_restore("ATLANTIC.dump", 0, 0, 3, 0, 5)[0]           # an empty schema restores to nothing
-    ok, detail = checks.judge_restore("CCB.dump", 1, 2, 30, 5000, 60)            # extensions the cloud has and we do not
-    assert ok and detail.endswith("2 restore errors ignored")
+    assert checks.judge_restore("VCB.dump", [], 42, 18_000_000, 600) == (True, "VCB.dump restores: 42 tables, 18000000 rows in 10 min")
+    assert not checks.judge_restore("ATLANTIC.dump", [], 3, 0, 5)[0]             # an empty schema restores to nothing
+    errors = checks.restore_errors(STDERR)
+    ok, detail = checks.judge_restore("TCB.dump", errors[:1] * 47, 19, 8365, 60)  # extensions the cloud has and we do not
+    assert ok and "47 restore errors ignored, first: extension" in detail
+    ok, detail = checks.judge_restore("TCB.dump", errors, 19, 8365, 60)         # a table without its data is lost data
+    assert not ok and detail.startswith("TCB.dump: 1 tables failed to restore, first TABLE DATA public users")
 
 
 # ---------------------------------------------------------------- plumbing ---

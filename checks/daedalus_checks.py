@@ -35,6 +35,7 @@ FORECAST_MIN_DAYS = 7               # fewer daily samples than this is not a tre
 SHRINK_RATIO = 0.5                  # a dump at half its usual size lost data somewhere
 IGNORED = "daedalus.ignore=true"    # throwaway containers: the agent on this host must not report them as services
 ERROR_LINE = re.compile(r"error|fail|denied|refused|verification|timeout", re.I)
+TOC_ENTRY = re.compile(r"from TOC entry \d+; \d+ \d+ (.*)")
 COUNT_ROWS = ("SELECT count(*), coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I',"
               " table_schema, table_name), false, true, '')))[1]::text::bigint), 0) FROM information_schema.tables"
               " WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')")
@@ -102,14 +103,31 @@ def judge_forecast(history: list[list]) -> tuple[bool, int, str]:
     return days >= 14, 2, detail
 
 
-def judge_restore(dump: str, restore_rc: int, errors: int, tables: int, rows: int, seconds: float) -> tuple[bool, str]:
-    """Restored is not enough: an empty dump restores perfectly and saves nothing."""
-    facts = f"{tables} tables, {rows} rows in {seconds / 60:.0f} min" + (f", {errors} restore errors ignored" if errors else "")
+def restore_errors(stderr: str) -> list[tuple[str, str]]:
+    """(TOC entry, error) per pg_restore error. The entry is e.g. \"TABLE DATA public users postgres\"."""
+    found, entry = [], ""
+    for line in stderr.splitlines():
+        if m := TOC_ENTRY.search(line):
+            entry = m.group(1)
+        elif "error:" in line:
+            found.append((entry, line.split("ERROR:", 1)[-1].split("error:", 1)[-1].strip()))
+            entry = ""
+    return found
+
+
+def judge_restore(dump: str, errors: list[tuple[str, str]], tables: int, rows: int, seconds: float) -> tuple[bool, str]:
+    """Restored is not enough: an empty dump restores perfectly and saves nothing.
+    Errors on owners, grants, comments or extensions the cloud has and we do not lose no data: only a table
+    or its data that failed to load does."""
+    facts = f"{tables} tables, {rows} rows in {seconds / 60:.0f} min"
     if tables == 0 or rows == 0:
         return False, f"{dump} restores to nothing ({facts})"
-    if restore_rc != 0 and errors > tables:
-        return False, f"{dump} restored with more errors than tables ({facts})"
-    return True, f"{dump} restores: {facts}"
+    lost = [(entry, error) for entry, error in errors if entry.startswith("TABLE ")]
+    if lost:
+        entry, error = lost[0]
+        return False, f"{dump}: {len(lost)} tables failed to restore, first {entry}: {error[:120]} ({facts})"
+    ignored = f", {len(errors)} restore errors ignored, first: {errors[0][1][:120]}" if errors else ""
+    return True, f"{dump} restores: {facts}{ignored}"
 
 
 def _ago(seconds: float) -> str:
@@ -190,8 +208,7 @@ def restore(image: str, name: str, dump: Path) -> tuple[bool, str]:
                         "--no-owner", "--no-acl", "/restore.dump", timeout=3 * 3600)
         counted = _run("docker", "exec", container, "psql", "-U", "postgres", "-tAF", " ", "-c", COUNT_ROWS)
         tables, rows = (int(x) for x in (counted.stdout.split() or ["0", "0"])[:2])
-        return judge_restore(dump.name, restored.returncode, restored.stderr.count("error:"), tables, rows,
-                             time.monotonic() - started_at)
+        return judge_restore(dump.name, restore_errors(restored.stderr), tables, rows, time.monotonic() - started_at)
     finally:
         _run("docker", "rm", "-f", container)
 
